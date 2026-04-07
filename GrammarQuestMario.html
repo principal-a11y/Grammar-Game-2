@@ -1,0 +1,1536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Grammar Quest — Bug Stomper</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
+:root{
+  --sky:#5c94fc;--sky2:#3a6fd8;
+  --ground:#c84b11;--ground2:#8b3309;
+  --grass:#5d9e20;--grass2:#3a6b10;
+  --brick:#c84b11;--brick2:#a03a0d;
+  --coin:#ffd700;
+  --txt:#fff;--shadow:#000;
+  --p2P:#press-start-2p;
+}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none}
+canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+#app{width:100%;height:100%;display:flex;flex-direction:column;position:relative}
+
+/* ── HUD overlay ── */
+#hud{
+  position:absolute;top:0;left:0;right:0;z-index:50;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:6px 12px;background:rgba(0,0,0,.7);
+  font-family:'Press Start 2P',monospace;font-size:clamp(7px,1.5vw,10px);color:#fff;
+  border-bottom:3px solid #000;pointer-events:none;
+}
+.hud-block{display:flex;flex-direction:column;gap:3px;min-width:90px}
+.hud-label{color:#ffd700;font-size:clamp(6px,1.1vw,8px)}
+.hud-val{color:#fff;font-size:clamp(8px,1.5vw,11px)}
+.hud-center{text-align:center}
+.hud-lives{display:flex;gap:4px;align-items:center}
+.life-icon{font-size:14px}
+#skillBar{width:80px;height:8px;background:#333;border:1px solid #666;border-radius:2px;margin-top:2px}
+#skillFill{height:100%;background:linear-gradient(90deg,#ff6600,#ffdd00);border-radius:2px;transition:width .3s}
+
+/* ── SCREENS ── */
+.screen{display:none;position:absolute;inset:0;z-index:100;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px}
+.screen.active{display:flex}
+
+/* Title */
+#s-title{background:linear-gradient(180deg,#5c94fc 0%,#5c94fc 60%,#5d9e20 60%,#c84b11 80%,#8b3309 100%)}
+.game-logo{font-family:'Press Start 2P',monospace;font-size:clamp(16px,5vw,36px);color:#ffd700;text-shadow:3px 3px #000,0 0 20px rgba(255,215,0,.5);text-align:center;line-height:1.6;letter-spacing:2px}
+.logo-sub{font-family:'Press Start 2P',monospace;font-size:clamp(7px,1.8vw,11px);color:#fff;text-shadow:2px 2px #000;text-align:center;letter-spacing:2px}
+.sprite-row{display:flex;gap:20px;align-items:flex-end;font-size:clamp(40px,8vw,72px)}
+.title-btn{
+  background:#e52521;border:3px solid #000;border-radius:4px;color:#fff;
+  font-family:'Press Start 2P',monospace;font-size:clamp(9px,2vw,13px);
+  padding:12px 24px;cursor:pointer;letter-spacing:1px;
+  box-shadow:3px 3px #000;transition:transform .1s,box-shadow .1s;
+  text-shadow:2px 2px #000;
+}
+.title-btn:active{transform:translate(2px,2px);box-shadow:1px 1px #000}
+.title-btn.yellow{background:#ffd700;color:#000;text-shadow:none}
+
+/* Character Select */
+#s-select{background:linear-gradient(180deg,#1a1a2e 0%,#16213e 100%);overflow-y:auto}
+.sel-title{font-family:'Press Start 2P',monospace;font-size:clamp(10px,2.5vw,16px);color:#ffd700;text-shadow:2px 2px #000;text-align:center}
+.char-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;width:100%;max-width:560px}
+.char-card{
+  background:#0d1b2a;border:3px solid #334;border-radius:6px;
+  padding:10px 6px;cursor:pointer;text-align:center;transition:all .15s;
+}
+.char-card:hover,.char-card.sel{border-color:#ffd700;background:#1a2a0a;transform:translateY(-3px);box-shadow:0 4px 0 #ffd700}
+.cc-sprite{font-size:clamp(32px,6vw,48px);display:block;margin-bottom:5px}
+.cc-name{font-family:'Press Start 2P',monospace;font-size:7px;color:#ffd700;margin-bottom:3px}
+.cc-class{font-size:9px;color:#888}
+.stat-mini{display:flex;align-items:center;gap:3px;margin:1px 0}
+.sm-lbl{font-family:'Press Start 2P',monospace;font-size:6px;color:#666;width:18px}
+.sm-bar{flex:1;height:4px;background:#1a1a2a;border-radius:2px;overflow:hidden}
+.sm-fill{height:100%;background:#ffd700;border-radius:2px}
+.name-row{display:flex;gap:8px;width:100%;max-width:400px}
+.name-inp{
+  flex:1;background:#0d1b2a;border:3px solid #334;border-radius:4px;
+  color:#fff;font-family:'Press Start 2P',monospace;font-size:11px;padding:9px 12px;outline:none;
+}
+.name-inp:focus{border-color:#ffd700}
+.go-btn{background:#e52521;border:3px solid #000;border-radius:4px;color:#fff;font-family:'Press Start 2P',monospace;font-size:10px;padding:10px 16px;cursor:pointer;box-shadow:3px 3px #000;white-space:nowrap}
+.go-btn:active{transform:translate(2px,2px);box-shadow:1px 1px #000}
+
+/* LEVEL COMPLETE screen */
+#s-quiz{background:#1a1a2e;overflow-y:auto;gap:12px}
+.quiz-header{font-family:'Press Start 2P',monospace;font-size:clamp(12px,3vw,20px);color:#ffd700;text-shadow:2px 2px #000;text-align:center}
+.quiz-sub{font-family:'Press Start 2P',monospace;font-size:clamp(7px,1.5vw,10px);color:#fff;text-align:center}
+.q-panel{background:#0d1b2a;border:3px solid #ffd700;border-radius:8px;padding:18px;width:100%;max-width:520px}
+.q-num{font-family:'Press Start 2P',monospace;font-size:8px;color:#888;margin-bottom:6px}
+.q-topic{font-family:'Press Start 2P',monospace;font-size:8px;color:#ffd700;margin-bottom:8px;letter-spacing:1px}
+.q-text{font-size:clamp(12px,2.5vw,15px);color:#fff;line-height:1.7;margin-bottom:14px;font-family:'Press Start 2P',monospace}
+.q-opts{display:flex;flex-direction:column;gap:7px}
+.q-opt{
+  background:#1a1a2e;border:2px solid #334;border-radius:6px;color:#fff;
+  font-family:'Press Start 2P',monospace;font-size:clamp(8px,1.8vw,11px);
+  padding:10px 14px;cursor:pointer;text-align:left;transition:all .15s;line-height:1.5;
+}
+.q-opt:hover:not(:disabled){border-color:#ffd700;color:#ffd700;background:#0a0a1a}
+.q-opt.correct{border-color:#5d9e20;color:#5d9e20;background:rgba(93,158,32,.1)}
+.q-opt.wrong  {border-color:#e52521;color:#e52521;background:rgba(229,37,33,.1)}
+.q-opt:disabled{cursor:default}
+.q-expl{font-family:'Press Start 2P',monospace;font-size:clamp(7px,1.4vw,9px);padding:8px 10px;border-radius:6px;line-height:1.7;display:none;margin-top:6px}
+.q-expl.ok{display:block;background:rgba(93,158,32,.15);color:#8f8;border:1px solid #5d9e20}
+.q-expl.bad{display:block;background:rgba(229,37,33,.1);color:#f88;border:1px solid #e52521}
+.next-btn{background:#5d9e20;border:3px solid #000;border-radius:6px;color:#fff;font-family:'Press Start 2P',monospace;font-size:10px;padding:10px 20px;cursor:pointer;box-shadow:2px 2px #000;display:none;align-self:flex-start}
+.next-btn:active{transform:translate(2px,2px);box-shadow:none}
+.q-progress{display:flex;gap:5px;margin-bottom:8px}
+.qpip{width:22px;height:6px;background:#1a1a2e;border:1px solid #334;border-radius:2px;transition:all .3s}
+.qpip.done{background:#ffd700;border-color:#ffd700}
+.qpip.curr{background:#5c94fc;border-color:#5c94fc}
+
+/* LOOT overlay */
+#s-loot{background:rgba(0,0,0,.95);gap:12px}
+.loot-title{font-family:'Press Start 2P',monospace;font-size:clamp(14px,3.5vw,24px);color:#ffd700;text-shadow:3px 3px #000,0 0 20px gold;text-align:center}
+.loot-sub{font-family:'Press Start 2P',monospace;font-size:clamp(7px,1.5vw,10px);color:#fff;text-align:center}
+.loot-grid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:560px}
+.loot-card{
+  background:#0d1b2a;border:3px solid #334;border-radius:8px;padding:12px;
+  text-align:center;min-width:90px;cursor:pointer;transition:all .2s;
+  animation:lootPop .4s cubic-bezier(.34,1.56,.64,1) backwards;
+}
+.loot-card:hover{border-color:#ffd700;transform:scale(1.05)}
+.loot-card.equipped{border-color:#ffd700;background:rgba(255,215,0,.08)}
+@keyframes lootPop{0%{transform:scale(0) translateY(-20px);opacity:0}100%{transform:scale(1) translateY(0);opacity:1}}
+.lc-icon{font-size:36px;display:block;margin-bottom:5px}
+.lc-name{font-family:'Press Start 2P',monospace;font-size:7px;color:#fff;margin-bottom:3px;line-height:1.4}
+.lc-stat{font-family:'Press Start 2P',monospace;font-size:7px}
+.lc-rarity{font-family:'Press Start 2P',monospace;font-size:6px;margin-top:3px}
+.rarity-common{color:#aaa}.rarity-uncommon{color:#44ff88}.rarity-rare{color:#4499ff}.rarity-epic{color:#cc77ff}.rarity-legendary{color:#ffd700}
+.lc-badge{font-family:'Press Start 2P',monospace;font-size:6px;color:#ffd700;margin-top:4px}
+
+.equipped-bar{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:560px;width:100%}
+.eb-slot{background:#0d1b2a;border:2px solid #334;border-radius:6px;padding:6px 8px;text-align:center;min-width:64px;flex:1}
+.eb-label{font-family:'Press Start 2P',monospace;font-size:6px;color:#666;display:block;margin-bottom:3px}
+.eb-icon{font-size:20px;display:block}
+.eb-name{font-family:'Press Start 2P',monospace;font-size:6px;color:#fff;margin-top:2px}
+
+.loot-btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.loot-btn{background:#e52521;border:3px solid #000;border-radius:5px;color:#fff;font-family:'Press Start 2P',monospace;font-size:clamp(8px,1.8vw,11px);padding:11px 20px;cursor:pointer;box-shadow:3px 3px #000}
+.loot-btn:active{transform:translate(2px,2px);box-shadow:1px 1px #000}
+.loot-btn.green{background:#5d9e20}
+.loot-btn.grey{background:#555}
+
+/* Game Over */
+#s-gameover{background:rgba(0,0,0,.95)}
+.go-title{font-family:'Press Start 2P',monospace;font-size:clamp(20px,5vw,40px);color:#e52521;text-shadow:3px 3px #000;text-align:center}
+
+/* Mobile controls */
+#mobile-controls{
+  position:absolute;bottom:0;left:0;right:0;z-index:40;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:8px 16px 12px;background:rgba(0,0,0,.5);
+  pointer-events:none;
+}
+.mc-dpad{display:flex;gap:4px;pointer-events:all}
+.mc-btn{
+  width:48px;height:48px;background:rgba(255,255,255,.15);border:2px solid rgba(255,255,255,.3);
+  border-radius:8px;color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:background .1s;-webkit-tap-highlight-color:transparent;
+}
+.mc-btn:active,.mc-btn.pressed{background:rgba(255,255,255,.35);border-color:rgba(255,255,255,.6)}
+.mc-actions{display:flex;gap:8px;pointer-events:all}
+.mc-btn.jump{background:rgba(229,37,33,.5);border-color:#e52521;width:56px;height:56px;font-size:22px}
+.mc-btn.skill{background:rgba(255,215,0,.4);border-color:#ffd700;width:52px;height:52px;font-size:20px}
+.mc-btn.skill.cooldown{opacity:.4}
+
+/* Canvas container */
+#canvas-wrap{flex:1;position:relative;overflow:hidden}
+
+/* Coin popup */
+.coin-pop{
+  position:absolute;font-family:'Press Start 2P',monospace;font-size:12px;color:#ffd700;
+  text-shadow:1px 1px #000;pointer-events:none;z-index:30;
+  animation:coinFly .8s ease-out forwards;
+}
+@keyframes coinFly{0%{transform:translateY(0);opacity:1}100%{transform:translateY(-50px);opacity:0}}
+
+/* Toast */
+.toast{
+  position:fixed;top:60px;left:50%;transform:translateX(-50%) scale(0);
+  background:#0d1b2a;border:3px solid #ffd700;border-radius:6px;
+  color:#ffd700;font-family:'Press Start 2P',monospace;font-size:9px;
+  padding:8px 16px;z-index:200;transition:transform .3s;white-space:nowrap;text-shadow:1px 1px #000;
+}
+.toast.show{transform:translateX(-50%) scale(1)}
+
+/* Level clear banner */
+.level-clear{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(0);
+  font-family:'Press Start 2P',monospace;font-size:clamp(18px,4vw,32px);
+  color:#ffd700;text-shadow:3px 3px #000,0 0 30px gold;
+  z-index:60;pointer-events:none;text-align:center;
+  transition:transform .4s cubic-bezier(.34,1.56,.64,1);white-space:nowrap;
+}
+.level-clear.show{transform:translate(-50%,-50%) scale(1)}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- CANVAS WRAP -->
+<div id="canvas-wrap">
+  <canvas id="gc"></canvas>
+  <div id="hud">
+    <div class="hud-block">
+      <div class="hud-label">PLAYER</div>
+      <div class="hud-val" id="hudName">HERO</div>
+      <div class="hud-val">❤️ <span id="hudLives">3</span></div>
+    </div>
+    <div class="hud-block hud-center">
+      <div class="hud-label">LEVEL</div>
+      <div class="hud-val" id="hudLevel">1-1</div>
+      <div class="hud-val">🪙 <span id="hudCoins">0</span></div>
+    </div>
+    <div class="hud-block" style="align-items:flex-end">
+      <div class="hud-label">SKILL</div>
+      <div id="skillBar"><div id="skillFill" style="width:0%"></div></div>
+      <div class="hud-val">⭐ <span id="hudScore">0</span></div>
+    </div>
+  </div>
+  <div class="level-clear" id="levelClear">LEVEL CLEAR! ★</div>
+</div>
+
+<!-- MOBILE CONTROLS -->
+<div id="mobile-controls">
+  <div class="mc-dpad">
+    <div class="mc-btn" id="mc-left" ontouchstart="mobileKey('left',true)" ontouchend="mobileKey('left',false)">◀</div>
+    <div class="mc-btn" id="mc-right" ontouchstart="mobileKey('right',true)" ontouchend="mobileKey('right',false)">▶</div>
+  </div>
+  <div class="mc-actions">
+    <div class="mc-btn skill" id="mc-skill" ontouchstart="event.preventDefault();useSkill()">✨</div>
+    <div class="mc-btn jump" ontouchstart="mobileKey('jump',true)" ontouchend="mobileKey('jump',false)">🅰</div>
+  </div>
+</div>
+
+<!-- TITLE SCREEN -->
+<div id="s-title" class="screen active">
+  <div class="sprite-row">
+    <span>🧙‍♂️</span><span>🪲</span><span>🐜</span>
+  </div>
+  <div class="game-logo">GRAMMAR<br>QUEST</div>
+  <div class="logo-sub">BUG STOMPER</div>
+  <div style="display:flex;flex-direction:column;gap:10px;width:min(280px,80vw)">
+    <button class="title-btn yellow" onclick="showSelect()">▶ START GAME</button>
+    <button class="title-btn" onclick="openGear()">🎒 VIEW GEAR</button>
+  </div>
+  <div style="font-family:'Press Start 2P',monospace;font-size:7px;color:#fff;text-shadow:1px 1px #000;text-align:center;opacity:.7">
+    JUMP ON BUGS · USE SKILLS · EARN GEAR<br>ANSWER GRAMMAR TO LEVEL UP!
+  </div>
+</div>
+
+<!-- CHARACTER SELECT -->
+<div id="s-select" class="screen">
+  <div class="sel-title">— CHOOSE YOUR HERO —</div>
+  <div class="char-grid" id="charGrid"></div>
+  <div class="name-row">
+    <input class="name-inp" id="heroName" placeholder="YOUR NAME…" maxlength="10">
+    <button class="go-btn" onclick="beginGame()">GO! ▶</button>
+  </div>
+</div>
+
+<!-- QUIZ SCREEN -->
+<div id="s-quiz" class="screen">
+  <div class="quiz-header">🌟 LEVEL CLEAR! 🌟</div>
+  <div class="quiz-sub" id="quizSub">ANSWER ALL 10 TO EARN GEAR!</div>
+  <div class="q-progress" id="qProg"></div>
+  <div class="q-panel">
+    <div class="q-num" id="qNum">Q 1 / 10</div>
+    <div class="q-topic" id="qTopic">NOUNS</div>
+    <div class="q-text" id="qText">…</div>
+    <div class="q-opts" id="qOpts"></div>
+    <div class="q-expl" id="qExpl"></div>
+    <button class="next-btn" id="nextBtn" onclick="nextQ()">NEXT ▶</button>
+  </div>
+</div>
+
+<!-- LOOT SCREEN -->
+<div id="s-loot" class="screen">
+  <div class="loot-title">GEAR EARNED!</div>
+  <div class="loot-sub" id="lootSub">Click items to equip them</div>
+  <div class="loot-grid" id="lootGrid"></div>
+  <div style="font-family:'Press Start 2P',monospace;font-size:7px;color:#ffd700">─── EQUIPPED ───</div>
+  <div class="equipped-bar" id="equippedBar"></div>
+  <div class="loot-btns">
+    <button class="loot-btn green" onclick="nextLevel()">NEXT LEVEL ▶</button>
+    <button class="loot-btn grey" onclick="openGear()">ALL GEAR</button>
+  </div>
+</div>
+
+<!-- GAME OVER -->
+<div id="s-gameover" class="screen">
+  <div class="go-title">GAME OVER</div>
+  <div style="font-size:48px">💀</div>
+  <button class="title-btn" onclick="respawnLevel()">TRY AGAIN</button>
+  <button class="title-btn grey" style="background:#555" onclick="showSelect()">MENU</button>
+</div>
+
+<!-- GEAR OVERLAY (full inventory) -->
+<div id="s-gear" class="screen" style="background:rgba(0,0,0,.97);z-index:150">
+  <div class="loot-title" style="font-size:clamp(12px,3vw,20px)">🎒 GEAR LOCKER</div>
+  <div style="font-family:'Press Start 2P',monospace;font-size:8px;color:#888">Click to equip / unequip</div>
+  <div class="loot-grid" id="gearGrid" style="max-height:55vh;overflow-y:auto"></div>
+  <div style="font-family:'Press Start 2P',monospace;font-size:7px;color:#ffd700">─── EQUIPPED ───</div>
+  <div class="equipped-bar" id="gearEquippedBar"></div>
+  <div class="loot-btns">
+    <button class="loot-btn" onclick="closeGear()">BACK</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════
+// ██  DATA TABLES
+// ═══════════════════════════════════════════
+
+const HEROES = [
+  {id:'wiz_m', name:'WIZARD',   sprite:'🧙‍♂️', cls:'mage',     stats:{spd:6,jmp:7,str:9,lck:7},  ability:'Fireball — deal 3× damage to nearby bugs'},
+  {id:'wiz_f', name:'WITCH',    sprite:'🧙‍♀️', cls:'mage',     stats:{spd:6,jmp:7,str:9,lck:8},  ability:'Fireball — deal 3× damage to nearby bugs'},
+  {id:'elf_m', name:'RANGER',   sprite:'🧝‍♂️', cls:'ranger',   stats:{spd:9,jmp:8,str:6,lck:7},  ability:'Arrow Rain — hit all bugs on screen'},
+  {id:'elf_f', name:'HUNTRESS', sprite:'🧝‍♀️', cls:'ranger',   stats:{spd:9,jmp:8,str:6,lck:8},  ability:'Arrow Rain — hit all bugs on screen'},
+  {id:'kni_m', name:'KNIGHT',   sprite:'🧔',   cls:'warrior',  stats:{spd:5,jmp:6,str:11,lck:5}, ability:'Charge — stomp kills and bounces high'},
+  {id:'kni_f', name:'VALKYRIE', sprite:'🧕',   cls:'warrior',  stats:{spd:5,jmp:7,str:10,lck:6}, ability:'Charge — stomp kills and bounces high'},
+  {id:'sci_m', name:'ENGINEER', sprite:'🤖',   cls:'engineer', stats:{spd:7,jmp:7,str:7,lck:9},  ability:'Turret — auto-shoots nearest bug'},
+  {id:'sci_f', name:'INVENTOR', sprite:'⚙️',   cls:'engineer', stats:{spd:7,jmp:7,str:7,lck:9},  ability:'Turret — auto-shoots nearest bug'},
+  {id:'grd_m', name:'GUARDIAN', sprite:'🛡️',   cls:'guardian', stats:{spd:4,jmp:5,str:8,lck:5},  ability:'Shield — immune to hits for 5 seconds'},
+  {id:'grd_f', name:'PALADIN',  sprite:'⚔️',   cls:'guardian', stats:{spd:4,jmp:6,str:8,lck:6},  ability:'Shield — immune to hits for 5 seconds'},
+];
+
+const ENEMIES_DEFS = [
+  {id:'beetle', sprite:'🪲', hp:1, spd:1.2, pts:100, w:36,h:28, drop:true,  world:[1,2]},
+  {id:'ant',    sprite:'🐜', hp:1, spd:1.8, pts:150, w:30,h:26, drop:true,  world:[1,2,3]},
+  {id:'bee',    sprite:'🐝', hp:2, spd:2.2, pts:200, w:32,h:28, drop:false, world:[2,3,4], flies:true},
+  {id:'spider', sprite:'🕷️', hp:2, spd:1.5, pts:250, w:34,h:30, drop:false, world:[3,4,5]},
+  {id:'wasp',   sprite:'🦟', hp:3, spd:2.8, pts:350, w:32,h:28, drop:false, world:[4,5],   flies:true},
+  {id:'queen',  sprite:'👁️', hp:5, spd:1.0, pts:800, w:48,h:48, drop:true,  world:[5],     boss:true},
+];
+
+const ITEMS = [
+  {id:'cloth_cap',  slot:'head',  name:'Cloth Cap',    icon:'🪖', rarity:'common',    stat:'str',val:2},
+  {id:'iron_helm',  slot:'head',  name:'Iron Helm',    icon:'⛑️', rarity:'uncommon',  stat:'str',val:5},
+  {id:'dragon_helm',slot:'head',  name:'Dragon Helm',  icon:'🐲', rarity:'rare',      stat:'str',val:10},
+  {id:'crown',      slot:'head',  name:'Golden Crown', icon:'👑', rarity:'epic',      stat:'lck',val:14},
+  {id:'solar_helm', slot:'head',  name:'Solar Helm',   icon:'☀️', rarity:'legendary', stat:'str',val:22},
+  {id:'wood_sword', slot:'weapon',name:'Wood Sword',   icon:'🗡️', rarity:'common',    stat:'str',val:3},
+  {id:'silver_sw',  slot:'weapon',name:'Silver Sword', icon:'⚔️', rarity:'uncommon',  stat:'str',val:7},
+  {id:'runic',      slot:'weapon',name:'Runic Blade',  icon:'🔱', rarity:'rare',      stat:'str',val:13},
+  {id:'moonblade',  slot:'weapon',name:'Moonblade',    icon:'🌙', rarity:'epic',      stat:'str',val:20},
+  {id:'cosmos',     slot:'weapon',name:'Cosmos Staff', icon:'🌌', rarity:'legendary', stat:'str',val:30},
+  {id:'cloth_robe', slot:'armor', name:'Cloth Robe',   icon:'👘', rarity:'common',    stat:'spd',val:2},
+  {id:'chain',      slot:'armor', name:'Chain Mail',   icon:'🥋', rarity:'uncommon',  stat:'spd',val:4},
+  {id:'void_armor', slot:'armor', name:'Void Armor',   icon:'🌑', rarity:'rare',      stat:'spd',val:7},
+  {id:'titan',      slot:'armor', name:'Titan Plate',  icon:'🛡️', rarity:'epic',      stat:'spd',val:11},
+  {id:'celestial',  slot:'armor', name:'Celestial',    icon:'✨', rarity:'legendary', stat:'spd',val:16},
+  {id:'lucky',      slot:'acc',   name:'Lucky Charm',  icon:'🍀', rarity:'common',    stat:'lck',val:3},
+  {id:'speed_ring', slot:'acc',   name:'Speed Ring',   icon:'💍', rarity:'uncommon',  stat:'spd',val:4},
+  {id:'eagle',      slot:'acc',   name:'Eagle Eye',    icon:'🔭', rarity:'rare',      stat:'jmp',val:2},
+  {id:'amulet',     slot:'acc',   name:'Witch Amulet', icon:'🔮', rarity:'epic',      stat:'lck',val:14},
+  {id:'destiny',    slot:'acc',   name:'Destiny Ring', icon:'💫', rarity:'legendary', stat:'lck',val:22},
+  {id:'iron_boots', slot:'boots', name:'Iron Boots',   icon:'👢', rarity:'common',    stat:'jmp',val:1},
+  {id:'swift',      slot:'boots', name:'Swift Greaves',icon:'👟', rarity:'uncommon',  stat:'spd',val:3},
+  {id:'thunder',    slot:'boots', name:'Thunder Boots',icon:'⚡', rarity:'rare',      stat:'jmp',val:3},
+  {id:'void_step',  slot:'boots', name:'Void Step',    icon:'🌀', rarity:'epic',      stat:'spd',val:8},
+  {id:'starwalk',   slot:'boots', name:'Starwalk',     icon:'🌟', rarity:'legendary', stat:'jmp',val:5},
+];
+
+// ──── QUESTIONS (100 total, 5 tiers × 20) ────────────────────
+const QUESTIONS=[
+  // TIER 1
+  {tier:1,topic:'NOUNS',q:'Which word is a NOUN in: "The cat sat on the mat."',opts:['cat','sat','on','the'],ans:0,exp:'A noun names a person, place, thing. "Cat" is the thing.'},
+  {tier:1,topic:'VERBS',q:'Which word is the VERB in: "The dog runs fast."',opts:['dog','runs','fast','the'],ans:1,exp:'"Runs" is the action — what the dog does.'},
+  {tier:1,topic:'NOUNS',q:'"Happiness is a warm puppy." — Which is ABSTRACT?',opts:['warm','puppy','happiness','is'],ans:2,exp:'"Happiness" is abstract — you cannot see or touch it.'},
+  {tier:1,topic:'PRONOUNS',q:'Which is a PRONOUN in: "She gave him the book."',opts:['gave','book','she','the'],ans:2,exp:'"She" replaces a noun (a person\'s name).'},
+  {tier:1,topic:'ADJECTIVES',q:'Identify the ADJECTIVE: "The tall building blocked the sun."',opts:['building','blocked','tall','sun'],ans:2,exp:'"Tall" describes the noun "building."'},
+  {tier:1,topic:'ADVERBS',q:'Which is an ADVERB in: "She sings beautifully."',opts:['She','sings','beautifully','the'],ans:2,exp:'"Beautifully" tells HOW she sings — modifies the verb.'},
+  {tier:1,topic:'PREPOSITIONS',q:'Choose the PREPOSITION: "The book is on the shelf."',opts:['book','is','on','shelf'],ans:2,exp:'"On" shows the relationship between "book" and "shelf."'},
+  {tier:1,topic:'SUBJECT',q:'What is the SUBJECT of: "The old wizard cast a spell."',opts:['spell','cast','wizard','old'],ans:2,exp:'The subject is who performs the action — "wizard."'},
+  {tier:1,topic:'PREDICATE',q:'Which part is the PREDICATE in: "Maria runs every morning."',opts:['Maria','runs every morning','every','morning'],ans:1,exp:'The predicate tells what Maria does.'},
+  {tier:1,topic:'OBJECTS',q:'In "The dragon breathed fire," which is the OBJECT?',opts:['dragon','breathed','fierce','fire'],ans:3,exp:'"Fire" receives the action of "breathed."'},
+  {tier:1,topic:'SENTENCE TYPES',q:'What type is: "Wow, that was incredible!"',opts:['declarative','interrogative','exclamatory','imperative'],ans:2,exp:'Exclamatory sentences express strong feeling and end with !'},
+  {tier:1,topic:'PROPER NOUNS',q:'Which uses a PROPER noun?',opts:['She loves cats.','Paris is lovely.','He ran quickly.','The dog barked.'],ans:1,exp:'"Paris" is a proper noun — specific place, capitalized.'},
+  {tier:1,topic:'COMPARATIVES',q:'What is the COMPARATIVE form of "good"?',opts:['gooder','more good','better','goodest'],ans:2,exp:'"Better" is the irregular comparative of "good."'},
+  {tier:1,topic:'VERB AGREEMENT',q:'Choose: "Either the cats or the dog ___ in the yard."',opts:['are','is','were','been'],ans:1,exp:'"Or" → verb agrees with closer subject. "Dog" is singular → "is."'},
+  {tier:1,topic:'CONJUNCTIONS',q:'Which is a COORDINATING conjunction?',opts:['because','although','for','while'],ans:2,exp:'"For" is one of the FANBOYS coordinating conjunctions.'},
+  {tier:1,topic:'IMPERATIVES',q:'What type is: "Please close the door."',opts:['declarative','interrogative','imperative','exclamatory'],ans:2,exp:'Imperative sentences give commands. Subject "you" is implied.'},
+  {tier:1,topic:'INDIRECT OBJ',q:'INDIRECT OBJECT in: "She gave her brother a gift."',opts:['She','gave','brother','gift'],ans:2,exp:'"Brother" is who receives the gift — indirect object.'},
+  {tier:1,topic:'COLLECTIVE',q:'Which is a COLLECTIVE noun?',opts:['running','beautiful','flock','quickly'],ans:2,exp:'A collective noun names a group: "flock" of birds.'},
+  {tier:1,topic:'PAST TENSE',q:'Which verb is in the PAST tense?',opts:['run','runs','ran','running'],ans:2,exp:'"Ran" is the simple past tense of "run."'},
+  {tier:1,topic:'POSSESSIVES',q:'Which is a POSSESSIVE pronoun?',opts:['she','him','theirs','who'],ans:2,exp:'"Theirs" shows ownership.'},
+  // TIER 2
+  {tier:2,topic:'COMPOUND',q:'Which sentence is COMPOUND?',opts:['She ran fast.','I was tired, but I finished.','Because it rained, we stayed.','The tall man left.'],ans:1,exp:'Two independent clauses joined by "but" = compound.'},
+  {tier:2,topic:'SUBORDINATE',q:'Which has a SUBORDINATE clause?',opts:['She ran.','The cat slept.','Although it rained, we played.','He ate dinner.'],ans:2,exp:'"Although it rained" is subordinate — cannot stand alone.'},
+  {tier:2,topic:'RUN-ONS',q:'Which is a RUN-ON sentence?',opts:['I love pizza.','She ran quickly.','He is tall and strong.','It was raining we stayed home.'],ans:3,exp:'Two independent clauses without proper punctuation = run-on.'},
+  {tier:2,topic:'FRAGMENTS',q:'Which is a sentence FRAGMENT?',opts:['She laughed.','Because the storm came.','He runs daily.','They won.'],ans:1,exp:'"Because the storm came" cannot stand alone.'},
+  {tier:2,topic:'PAST TENSE',q:'Which uses CORRECT simple past?',opts:['She runned away.','He goed to school.','They walked home.','We bringed food.'],ans:2,exp:'"Walked" is the correct simple past of "walk."'},
+  {tier:2,topic:'AGREEMENT',q:'Choose: "The team ___ playing well."',opts:['are','were','is','have'],ans:2,exp:'"Team" is collective singular → "is."'},
+  {tier:2,topic:'PRONOUN CASE',q:'Choose: "Between you and ___, it\'s safe."',opts:['I','me','my','mine'],ans:1,exp:'After a preposition, use the object pronoun "me."'},
+  {tier:2,topic:'COMPLEX',q:'A COMPLEX sentence contains:',opts:['Two independent clauses','One independent + one dependent','Only a subject','Three verbs'],ans:1,exp:'Complex = one independent + at least one dependent clause.'},
+  {tier:2,topic:'SUBORDINATING',q:'Which is a SUBORDINATING conjunction?',opts:['and','but','because','yet'],ans:2,exp:'"Because" introduces a dependent clause.'},
+  {tier:2,topic:'PREP PHRASES',q:'Identify the PREPOSITIONAL phrase: "Keys are on the table."',opts:['Keys are','on the table','are on','kitchen table'],ans:1,exp:'"On the table" begins with preposition "on."'},
+  {tier:2,topic:'FANBOYS',q:'FANBOYS stands for:',opts:['Facts And Numbers…','For And Nor But Or Yet So','Fine And Nice…','For And Nor Because…'],ans:1,exp:'FANBOYS: For, And, Nor, But, Or, Yet, So.'},
+  {tier:2,topic:'DIRECT OBJ',q:'DIRECT OBJECT in: "Marco painted the fence."',opts:['Marco','painted','the','fence'],ans:3,exp:'"Fence" receives the action of "painted."'},
+  {tier:2,topic:'ADJ vs ADV',q:'Choose: "She played the piano ___."',opts:['beautiful','more beautiful','beautifully','beautifulest'],ans:2,exp:'"Beautifully" tells HOW she played — adverb.'},
+  {tier:2,topic:'INTERROGATIVE',q:'"Where are you going?" is what type?',opts:['declarative','interrogative','imperative','exclamatory'],ans:1,exp:'Interrogative sentences ask questions.'},
+  {tier:2,topic:'LINKING VERBS',q:'Which is a LINKING verb?',opts:['run','jump','seems','create'],ans:2,exp:'"Seems" links the subject to a description.'},
+  {tier:2,topic:'ADVERBS',q:'"The wind howled fiercely" — "fiercely" is a(n):',opts:['adjective','verb','noun','adverb'],ans:3,exp:'"Fiercely" tells HOW the wind howled.'},
+  {tier:2,topic:'ARTICLES',q:'Which is a DEFINITE article?',opts:['a','an','the','some'],ans:2,exp:'"The" is the definite article — refers to specific noun.'},
+  {tier:2,topic:'PRONOUN AGREE',q:'Choose: "Each student must bring ___ pencil."',opts:['their','our','his or her','its'],ans:2,exp:'"Each student" is singular → "his or her."'},
+  {tier:2,topic:'TENSE SHIFT',q:'Which has an INCONSISTENT tense shift?',opts:['He ran and ate.','She studied and will pass.','They sang and danced.','I walked in and sat down.'],ans:1,exp:'"Studied" (past) + "will pass" (future) is inconsistent.'},
+  {tier:2,topic:'NOUN ROLES',q:'In "The run was exhausting," "run" is a:',opts:['verb','adjective','noun','adverb'],ans:2,exp:'Here "run" is a noun — the subject.'},
+  // TIER 3
+  {tier:3,topic:'INDEPENDENT',q:'Which is an INDEPENDENT clause?',opts:['When she arrived','Because of the rain','The music played softly','Although he tried'],ans:2,exp:'"The music played softly" — subject + predicate, stands alone.'},
+  {tier:3,topic:'DEPENDENT',q:'A dependent clause CANNOT:',opts:['have a subject','have a verb','stand alone','begin with a conjunction'],ans:2,exp:'Dependent clauses need an independent clause for meaning.'},
+  {tier:3,topic:'RELATIVE',q:'"who won the trophy" in "The athlete who won the trophy is my friend" is a(n):',opts:['independent','noun clause','adverb clause','adjective clause'],ans:3,exp:'It modifies "athlete" — adjective/relative clause.'},
+  {tier:3,topic:'REL PRONOUNS',q:'Which is a RELATIVE pronoun?',opts:['because','although','who','when'],ans:2,exp:'"Who" introduces a relative clause about a person.'},
+  {tier:3,topic:'CLAUSE vs PHRASE',q:'What makes a clause different from a phrase?',opts:['A clause has a verb','A clause is longer','Both subject and verb','Uses punctuation'],ans:2,exp:'A clause must have BOTH a subject and a verb.'},
+  {tier:3,topic:'FIX FRAGMENT',q:'Fix: "The boy in the red jacket."',opts:['The boy in the red jacket was running.','Boy the red jacket.','In the red jacket, the boy.','Red jacket the boy wore.'],ans:0,exp:'Adding "was running" gives it a predicate.'},
+  {tier:3,topic:'FIX RUN-ON',q:'Best fix for: "I love grammar it is fascinating"',opts:['I love grammar, it is fascinating.','I love grammar; it is fascinating.','I love grammar it is, fascinating.','I love: grammar it is fascinating.'],ans:1,exp:'A semicolon joins two closely related independent clauses.'},
+  {tier:3,topic:'COMBINING',q:'Combine into COMPLEX: "It was cold. She wore her coat."',opts:['It was cold, she wore her coat.','Because it was cold, she wore her coat.','It was cold and she wore her coat.','It was cold; she wore her coat.'],ans:1,exp:'"Because" creates a complex sentence.'},
+  {tier:3,topic:'MISPLACED MOD',q:'Wrong with: "Running quickly, the bus was missed."',opts:['No error','The bus can\'t run — misplaced modifier','Too many adjectives','Wrong tense'],ans:1,exp:'"Running quickly" seems to modify "bus." The person was running.'},
+  {tier:3,topic:'TIME CLAUSES',q:'Which introduces a TIME relationship?',opts:['although','because','when','unless'],ans:2,exp:'"When" shows WHEN an action occurs.'},
+  {tier:3,topic:'COMPOUND-COMPLEX',q:'A compound-complex sentence has:',opts:['One clause only','Two dependent clauses','2+ independent + 1+ dependent','One independent clause'],ans:2,exp:'Compound-complex combines compound AND complex features.'},
+  {tier:3,topic:'INFINITIVE',q:'Identify the INFINITIVE phrase: "She wants to become a doctor."',opts:['She wants','wants to become','to become a doctor','a doctor'],ans:2,exp:'"To become a doctor" = "to" + base verb.'},
+  {tier:3,topic:'PARTICIPIAL',q:'PARTICIPIAL phrase in: "Exhausted from the race, Marcus sat down."',opts:['Marcus sat down','Exhausted from the race','sat down','the race'],ans:1,exp:'"Exhausted from the race" modifies "Marcus."'},
+  {tier:3,topic:'APPOSITIVE',q:'APPOSITIVE in: "My brother, a skilled chef, won."',opts:['My brother','won','a skilled chef','competition'],ans:2,exp:'"A skilled chef" renames "my brother."'},
+  {tier:3,topic:'ADVERB CLAUSE',q:'"before the storm arrived" in "I left before the storm" is:',opts:['noun clause','adjective clause','adverb clause','independent clause'],ans:2,exp:'It modifies "left" telling WHEN — adverb clause.'},
+  {tier:3,topic:'COMPOUND',q:'Which creates a COMPOUND sentence from "She ran. He walked."?',opts:['She ran because he walked.','She ran, and he walked.','When she ran, he walked.','She ran he walked.'],ans:1,exp:'Two independent clauses joined by "and."'},
+  {tier:3,topic:'NOUN CLAUSE',q:'Identify the NOUN clause: "What she said surprised everyone."',opts:['surprised everyone','What she said','she said','everyone'],ans:1,exp:'"What she said" acts as the subject — noun clause.'},
+  {tier:3,topic:'GERUNDS',q:'In "Running was her favorite exercise," "Running" is a:',opts:['participle','infinitive','gerund','adjective'],ans:2,exp:'A gerund is an -ing form acting as a noun.'},
+  {tier:3,topic:'PARALLEL',q:'Which uses CORRECT parallel structure?',opts:['She likes to swim, hiking, and run.','She likes swimming, hiking, and running.','She likes to swim, hike, and running.','She likes swim, hike, run.'],ans:1,exp:'All items must use the same grammatical form.'},
+  {tier:3,topic:'ACTIVE VOICE',q:'Convert to ACTIVE: "The trophy was won by the team."',opts:['The team won the trophy.','Won by the team, the trophy.','The trophy won the team.','Was the trophy won?'],ans:0,exp:'Active: subject performs the action.'},
+  // TIER 4
+  {tier:4,topic:'NEITHER/NOR',q:'Choose: "Neither the players nor the coach ___ ready."',opts:['are','is','were','have been'],ans:1,exp:'"Neither…nor" → verb agrees with closer subject. "Coach" singular.'},
+  {tier:4,topic:'PAST PROG',q:'Which tense shows ONGOING past action?',opts:['simple past','past perfect','past progressive','present perfect'],ans:2,exp:'Past progressive (was/were + -ing): "She was reading."'},
+  {tier:4,topic:'THE NUMBER',q:'"The number of errors ___ decreasing." — Choose.',opts:['are','were','is','have'],ans:2,exp:'"The number" is always singular → "is."'},
+  {tier:4,topic:'PRONOUN CASE',q:'"The award was given to Pablo and ___." — Choose.',opts:['I','he','me','they'],ans:2,exp:'After a preposition ("to"), use object pronoun "me."'},
+  {tier:4,topic:'MISPLACED',q:'Fix: "She almost drove her children to school every day."',opts:['She drove her children to school almost every day.','Almost she drove.','Her children almost drove.','No fix needed.'],ans:0,exp:'"Almost" should modify "every day."'},
+  {tier:4,topic:'PREP ROLES',q:'A prepositional phrase can act as:',opts:['Subject','Both adjective and adverb','Main verb','Conjunction'],ans:1,exp:'Prepositional phrases can modify nouns (adj) or verbs (adv).'},
+  {tier:4,topic:'PAST PERFECT',q:'Which uses PAST PERFECT correctly?',opts:['She had finished before he arrived.','She finished before he has arrived.','She has finish before he arrive.','She have finished before arriving.'],ans:0,exp:'Past perfect (had + past participle) shows sequence of past events.'},
+  {tier:4,topic:'SUPERLATIVES',q:'What is the SUPERLATIVE of "far"?',opts:['farrer','more far','farthest','farest'],ans:2,exp:'"Farthest" is the irregular superlative of "far."'},
+  {tier:4,topic:'ANTECEDENTS',q:'"it" in "The cat licked its paw because it was dirty" — antecedent?',opts:['cat','paw','licked','dirty'],ans:1,exp:'The closest noun "it" refers to here is "paw."'},
+  {tier:4,topic:'AMBIGUITY',q:'Fix: "When Ana met Sara, she was nervous."',opts:['No fix needed.','When Ana met Sara, Ana was nervous.','She was nervous when Ana met Sara.','Ana nervous when met Sara.'],ans:1,exp:'Clarify who "she" refers to by using the proper name.'},
+  {tier:4,topic:'DANGLING',q:'"Having finished the test, the room became noisy." — Error:',opts:['No error','Room didn\'t finish test — dangling modifier','Wrong tense','Too many nouns'],ans:1,exp:'The room didn\'t finish the test — participial phrase dangles.'},
+  {tier:4,topic:'AGREEMENT',q:'"The bouquet of flowers ___ beautiful." — Choose.',opts:['are','were','is','have'],ans:2,exp:'Subject is "bouquet" (singular), not "flowers" → "is."'},
+  {tier:4,topic:'SUBJUNCTIVE',q:'Which uses the SUBJUNCTIVE mood?',opts:['She runs every day.','If I were you, I would leave.','He has been running.','Run to the store!'],ans:1,exp:'"If I were you" — "were" signals subjunctive for hypotheticals.'},
+  {tier:4,topic:'APPOSITIVES',q:'Which uses an APPOSITIVE correctly?',opts:['My dog, a golden retriever, loves fetch.','My dog a golden retriever loves fetch.','My dog who a golden retriever loves.','My dog is golden retriever loves fetch.'],ans:0,exp:'Appositives are set off with commas.'},
+  {tier:4,topic:'SEMICOLONS',q:'Which uses a SEMICOLON correctly?',opts:['I love pizza; and pasta.','She ran fast; she won.','He; likes cats.','Go to; the store.'],ans:1,exp:'Semicolons join two complete independent clauses.'},
+  {tier:4,topic:'COLONS',q:'Which uses a COLON correctly?',opts:['She needs: help.','She needs three things: pencils, paper, ruler.','She: needs help.','She needs things: .'],ans:1,exp:'A colon introduces a list after a complete sentence.'},
+  {tier:4,topic:'COMMAS',q:'Which uses a COMMA correctly?',opts:['Although he tried, he failed.','Although he tried he, failed.','Although, he tried he failed.','Although he, tried he failed.'],ans:0,exp:'A comma follows an introductory dependent clause.'},
+  {tier:4,topic:'PASSIVE',q:'Which is in PASSIVE voice?',opts:['The dog chased the cat.','Maria painted the mural.','The mural was painted by Maria.','He runs every morning.'],ans:2,exp:'Passive voice: subject receives the action.'},
+  {tier:4,topic:'VERB MOODS',q:'Which verb mood expresses a command?',opts:['indicative','subjunctive','imperative','conditional'],ans:2,exp:'Imperative mood is used for commands and requests.'},
+  {tier:4,topic:'TENSE SEQ',q:'Choose: "By the time she arrived, he ___ for an hour."',opts:['waited','has waited','had been waiting','is waiting'],ans:2,exp:'Past perfect progressive shows ongoing action before another past event.'},
+  // TIER 5
+  {tier:5,topic:'COMPOUND-COMP',q:'Identify the COMPOUND-COMPLEX sentence:',opts:['She ran fast.','I left, but she stayed because it was raining.','When I arrived, she left.','He laughed.'],ans:1,exp:'Two independent + one dependent = compound-complex.'},
+  {tier:5,topic:'DANGLING FIX',q:'"Having finished the test, the classroom became noisy." — Best fix:',opts:['Having finished the test, the students made noise.','The classroom, having finished, became noisy.','Finished, the classroom was noisy.','No fix needed.'],ans:0,exp:'Add logical subject: "the students" finished the test.'},
+  {tier:5,topic:'CLAUSE COUNT',q:'How many clauses in: "When she arrives, we will eat, and you can rest."',opts:['One','Two','Three','Four'],ans:2,exp:'"When she arrives" (dep) + "we will eat" (ind) + "you can rest" (ind) = 3.'},
+  {tier:5,topic:'MASTERY',q:'"The student who studies diligently, but also rests well, succeeds." — Type?',opts:['Simple','Compound','Complex','Compound-complex'],ans:2,exp:'One independent clause with a relative clause embedded = complex.'},
+  {tier:5,topic:'PARALLEL 2',q:'Choose correct parallel structure:',opts:['She enjoys running, to swim, and hike.','She enjoys running, swimming, and hiking.','She enjoys run, swim, and to hike.','She enjoys to run, to swim, and hiking.'],ans:1,exp:'All items must be in the same grammatical form.'},
+  {tier:5,topic:'SUBJUNCTIVE 2',q:'Choose: "The teacher requested that each student ___ on time."',opts:['is','was','be','were'],ans:2,exp:'Subjunctive "be" is used after verbs of request/demand.'},
+  {tier:5,topic:'ABSOLUTE',q:'Identify the ABSOLUTE phrase: "Her homework finished, she went to play."',opts:['she went to play','Her homework finished','went to play','finished, she went'],ans:1,exp:'"Her homework finished" is an absolute phrase.'},
+  {tier:5,topic:'NON-RESTRICTIVE',q:'Which clause is NON-RESTRICTIVE (needs commas)?',opts:['The dog that bit me is gone.','The dog, which I loved, is gone.','The man who called was rude.','Students who study succeed.'],ans:1,exp:'Non-restrictive clauses add info but don\'t define the noun.'},
+  {tier:5,topic:'INVERSION',q:'Which uses subject-verb INVERSION correctly?',opts:['Never have I seen such courage.','Never I have seen such courage.','Never seen have I such courage.','Such courage I have never.'],ans:0,exp:'After negative adverbials, subject and auxiliary invert.'},
+  {tier:5,topic:'CONDITIONAL',q:'Which is a SECOND CONDITIONAL (hypothetical)?',opts:['If it rains, I will stay.','If it rained, I would stay.','If it has rained, I will stay.','If it rains, I stay.'],ans:1,exp:'Second conditional: if + past simple, would + base verb.'},
+  {tier:5,topic:'REGISTER',q:'Which uses FORMAL register?',opts:['Gonna eat now.','I\'m eating.','I shall dine shortly.','Eating time!'],ans:2,exp:'Formal register avoids contractions, slang, uses complete sentences.'},
+  {tier:5,topic:'AMBIGUITY',q:'Which sentence is grammatically AMBIGUOUS?',opts:['She runs daily.','I saw the man with the telescope.','He was late.','She finished early.'],ans:1,exp:'"With the telescope" could modify "I" or "the man."'},
+  {tier:5,topic:'CLEFT',q:'Function of "It was Maria who called" (cleft sentence):',opts:['Shows past tense','Emphasizes a specific element','Creates a question','Shows passive voice'],ans:1,exp:'Cleft sentences restructure to emphasize a particular element.'},
+  {tier:5,topic:'NOMINALIZATION',q:'Correct nominalization of "The team decided quickly":',opts:['The team\'s quick decision was made.','The team quick decided.','Decision the team made quickly.','The team decided in a quick way.'],ans:0,exp:'Nominalization turns a verb into a noun: "decision."'},
+  {tier:5,topic:'RESTRICTIVE',q:'Which clause is RESTRICTIVE (no commas needed)?',opts:['My sister, who lives in Paris, called.','The dog, which is brown, is mine.','The car that I bought is red.','My father, who is tall, is here.'],ans:2,exp:'Restrictive clauses define which one — no commas.'},
+  {tier:5,topic:'ELLIPSIS',q:'What is omitted in: "She scored higher than he [___]."',opts:['did score','scored','she did','has scored'],ans:0,exp:'The full form is "than he did score" — verb phrase is ellipted.'},
+  {tier:5,topic:'CLEAR PRONOUN',q:'Which sentence has CLEAR pronoun reference?',opts:['John told Mike he was late.','When Anna met Beth, she was nervous.','After Maya and Priya talked, Maya left.','The dog bit the cat because it was mean.'],ans:2,exp:'"Maya" is restated clearly — no ambiguity.'},
+  {tier:5,topic:'PARALLEL 3',q:'Correct the faulty parallelism: "He likes hiking, to swim, and cycling."',opts:['He likes hiking, swimming, and cycling.','He likes to hike, swimming, and cycle.','He likes hiking, to swim, and to cycle.','He likes to hike, swim, and cycling.'],ans:0,exp:'All gerunds: "hiking, swimming, cycling."'},
+  {tier:5,topic:'CLAUSE COUNT 2',q:'In "Unless you study, you will struggle; however, tutors can help." — Clauses:',opts:['Two','Three','Four','Five'],ans:1,exp:'"Unless you study" (dep) + "you will struggle" (ind) + "tutors can help" (ind) = 3.'},
+  {tier:5,topic:'FINAL',q:'Which demonstrates compound-complex structure + correct punctuation + parallel form?',opts:['Although she trained hard she won and her coach celebrated.','Although she trained hard, she won, and her coach celebrated.','She trained hard, winning, celebrated.','Although she trained, she win and celebrate.'],ans:1,exp:'Dep clause + comma, two ind clauses joined by "and" with parallel verbs.'},
+];
+
+// ═══════════════════════════════════════════════════════════════
+// GAME STATE
+// ═══════════════════════════════════════════════════════════════
+const CANVAS_W = 800;
+const CANVAS_H = 400;
+let canvas, ctx, W, H, scaleX, scaleY;
+
+let G = {
+  hero: null,
+  name: 'HERO',
+  level: 1,
+  world: 1,
+  lives: 3,
+  coins: 0,
+  score: 0,
+  skillEnergy: 0,     // 0–100
+  skillActive: false,
+  skillTimer: 0,
+  shieldActive: false,
+  shieldTimer: 0,
+  inventory: [],
+  equipped: {head:null, weapon:null, armor:null, acc:null, boots:null},
+  phase: 'game',      // 'game' | 'quiz' | 'loot' | 'dead'
+  quizQ: [],
+  quizIdx: 0,
+  quizCorrect: 0,
+  pendingLoot: [],
+};
+
+// Physics constants
+const GRAV    = 0.55;
+const GROUND_Y = CANVAS_H - 60;  // ground surface Y
+
+// Player object
+let P = {
+  x: 80, y: GROUND_Y - 52, w: 36, h: 52,
+  vx: 0, vy: 0,
+  onGround: false,
+  jumping: false,
+  facing: 1,
+  invincible: false, invTimer: 0,
+  frame: 0, frameTimer: 0,
+  stomping: false,
+  dead: false,
+};
+
+// World objects
+let platforms = [];
+let enemies   = [];
+let coins_arr = [];
+let particles = [];
+let projectiles = [];
+let scrollX = 0;
+let levelWidth = 3200;
+let goalX = 3100;
+let levelCleared = false;
+let clearTimer = 0;
+
+// Input
+const keys = {};
+let jumpPressed = false;
+let jumpConsumed = false;
+
+// ═══════════════════════════════════════════════════════════════
+// CANVAS SETUP
+// ═══════════════════════════════════════════════════════════════
+function setupCanvas(){
+  canvas = document.getElementById('gc');
+  ctx = canvas.getContext('2d');
+  resize();
+  window.addEventListener('resize', resize);
+}
+
+function resize(){
+  const wrap = document.getElementById('canvas-wrap');
+  W = wrap.clientWidth  || window.innerWidth;
+  H = wrap.clientHeight || window.innerHeight * 0.65;
+  canvas.width  = W;
+  canvas.height = H;
+  scaleX = W / CANVAS_W;
+  scaleY = H / CANVAS_H;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SCREEN MANAGEMENT
+// ═══════════════════════════════════════════════════════════════
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  if(id) document.getElementById(id).classList.add('active');
+}
+
+function showSelect(){
+  showScreen('s-select');
+  buildCharGrid();
+}
+
+function buildCharGrid(){
+  const grid = document.getElementById('charGrid');
+  grid.innerHTML = '';
+  HEROES.forEach(h => {
+    const card = document.createElement('div');
+    card.className = 'char-card' + (G.hero?.id === h.id ? ' sel' : '');
+    const s = h.stats, max = 11;
+    card.innerHTML = `<span class="cc-sprite">${h.sprite}</span>
+      <div class="cc-name">${h.name}</div>
+      <div class="cc-class">${h.cls}</div>
+      <div style="margin-top:5px">
+        ${['spd','jmp','str','lck'].map(k=>`
+        <div class="stat-mini">
+          <span class="sm-lbl">${k.toUpperCase()}</span>
+          <div class="sm-bar"><div class="sm-fill" style="width:${Math.round(s[k]/max*100)}%"></div></div>
+        </div>`).join('')}
+      </div>`;
+    card.onclick = () => {
+      G.hero = h;
+      grid.querySelectorAll('.char-card').forEach(c=>c.classList.remove('sel'));
+      card.classList.add('sel');
+    };
+    grid.appendChild(card);
+  });
+  if(!G.hero){ G.hero = HEROES[0]; grid.firstChild?.classList.add('sel'); }
+}
+
+function beginGame(){
+  if(!G.hero){ showToast('PICK A HERO!'); return; }
+  G.name = document.getElementById('heroName').value.trim().toUpperCase() || G.hero.name;
+  G.lives = 3; G.coins = 0; G.score = 0; G.level = 1; G.world = 1;
+  G.inventory = []; G.equipped = {head:null,weapon:null,armor:null,acc:null,boots:null};
+  G.skillEnergy = 0; G.skillActive = false; G.shieldActive = false;
+  showScreen(null);
+  document.getElementById('hudName').textContent = G.name.substring(0,8);
+  startLevel();
+}
+
+function startLevel(){
+  levelCleared = false;
+  clearTimer = 0;
+  document.getElementById('levelClear').classList.remove('show');
+  buildLevel(G.level);
+  G.phase = 'game';
+  showScreen(null);
+  updateHUDDisplay();
+}
+
+function respawnLevel(){
+  G.lives--;
+  if(G.lives <= 0){
+    G.lives = 3; G.coins = 0; G.score = 0; G.level = 1;
+  }
+  showScreen(null);
+  startLevel();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// LEVEL BUILDER
+// ═══════════════════════════════════════════════════════════════
+function getHeroStats(){
+  if(!G.hero) return {spd:6,jmp:7,str:6,lck:5};
+  const base = {...G.hero.stats};
+  Object.values(G.equipped).forEach(id=>{
+    if(!id) return;
+    const item = ITEMS.find(i=>i.id===id);
+    if(!item) return;
+    let v = item.val;
+    if(G.hero.cls==='engineer') v = Math.round(v*1.25);
+    base[item.stat] = (base[item.stat]||0) + v;
+  });
+  return base;
+}
+
+function buildLevel(lvl){
+  scrollX = 0;
+  platforms = [];
+  enemies   = [];
+  coins_arr = [];
+  particles = [];
+  projectiles = [];
+  levelWidth  = 2400 + lvl * 120;
+  goalX = levelWidth - 140;
+
+  // Ground platforms (full width)
+  platforms.push({x:0, y:GROUND_Y, w:levelWidth, h:60, type:'ground'});
+
+  // Decorative platforms
+  const numPlat = Math.min(24, 8 + lvl);
+  for(let i=0;i<numPlat;i++){
+    const px = 300 + i * (levelWidth/(numPlat+1));
+    const py = GROUND_Y - 80 - Math.random()*80;
+    const pw = 80 + Math.random()*80;
+    platforms.push({x:px, y:py, w:pw, h:16, type:'brick'});
+
+    // Coin above platform
+    for(let c=0;c<Math.floor(pw/40);c++){
+      coins_arr.push({x:px+20+c*40, y:py-30, collected:false});
+    }
+  }
+
+  // Bonus question blocks
+  const qBlocks = 3 + Math.floor(lvl/3);
+  for(let i=0;i<qBlocks;i++){
+    const bx = 400 + i*(levelWidth/(qBlocks+1));
+    const by = GROUND_Y - 120;
+    platforms.push({x:bx, y:by, w:40, h:40, type:'question', hit:false});
+  }
+
+  // Enemies — scale with level
+  const world = Math.ceil(lvl/10);
+  const eligible = ENEMIES_DEFS.filter(e=>e.world.includes(Math.min(world,5)));
+  const count = Math.min(20, 4 + Math.floor(lvl * 1.2));
+  for(let i=0;i<count;i++){
+    const def = eligible[Math.floor(Math.random()*eligible.length)];
+    const ex = 500 + Math.random()*(levelWidth-700);
+    const ey = def.flies ? GROUND_Y - 100 - Math.random()*60 : GROUND_Y - def.h;
+    enemies.push({
+      ...def,
+      x: ex, y: ey,
+      vx: (Math.random()>.5?1:-1) * def.spd * (1 + lvl*0.05),
+      vy: 0,
+      hp: def.hp + Math.floor(lvl/5),
+      maxHp: def.hp + Math.floor(lvl/5),
+      onGround: !def.flies,
+      dead: false, deadTimer: 0,
+      hitFlash: 0,
+      floatDir: 1, floatTimer: 0, // for flying enemies
+    });
+  }
+
+  // Reset player
+  const stats = getHeroStats();
+  P.x = 80; P.y = GROUND_Y - 52;
+  P.vx = 0; P.vy = 0;
+  P.onGround = true; P.jumping = false;
+  P.facing = 1; P.invincible = false; P.invTimer = 0;
+  P.dead = false; P.frame = 0;
+  G.skillEnergy = Math.min(100, G.skillEnergy); // keep energy between levels
+  G.skillActive = false;
+  G.shieldActive = false;
+  G.shieldTimer = 0;
+  G.skillTimer = 0;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// GAME LOOP
+// ═══════════════════════════════════════════════════════════════
+let lastTime = 0;
+let raf;
+
+function gameLoop(ts){
+  raf = requestAnimationFrame(gameLoop);
+  const dt = Math.min((ts - lastTime) / 16.67, 3);
+  lastTime = ts;
+
+  if(G.phase === 'game') updateGame(dt);
+  drawGame();
+}
+
+function updateGame(dt){
+  if(P.dead) return;
+  if(levelCleared){ clearTimer += dt; return; }
+
+  const stats = getHeroStats();
+  const spd = 2.5 + stats.spd * 0.25;
+  const jumpPow = -(8 + stats.jmp * 0.4);
+
+  // ── PLAYER MOVEMENT ──
+  let moving = false;
+  if(keys['ArrowLeft']  || keys['a'] || keys['A'] || keys['left']){
+    P.vx = -spd; P.facing = -1; moving = true;
+  } else if(keys['ArrowRight'] || keys['d'] || keys['D'] || keys['right']){
+    P.vx = spd;  P.facing = 1;  moving = true;
+  } else {
+    P.vx *= 0.75;
+  }
+
+  // Jump
+  if((keys['ArrowUp']||keys['w']||keys['W']||keys[' ']||keys['jump']) && !jumpConsumed && P.onGround){
+    P.vy = jumpPow;
+    P.onGround = false;
+    jumpConsumed = true;
+    spawnParticle(P.x+P.w/2, P.y+P.h, '#fff', 4);
+  }
+  if(!(keys['ArrowUp']||keys['w']||keys['W']||keys[' ']||keys['jump'])){
+    jumpConsumed = false;
+  }
+
+  // Gravity
+  P.vy += GRAV * dt;
+  P.x += P.vx * dt;
+  P.y += P.vy * dt;
+
+  // Animate frame
+  P.frameTimer += dt;
+  if(P.frameTimer > 8){ P.frame = (P.frame+1)%4; P.frameTimer=0; }
+
+  // Platform collisions
+  P.onGround = false;
+  for(const pl of platforms){
+    const wasAbove = (P.y + P.h - P.vy * dt) <= pl.y + 2;
+    if(collide(P, pl) && P.vy >= 0 && wasAbove){
+      P.y = pl.y - P.h;
+      P.vy = 0;
+      P.onGround = true;
+
+      // Question block hit from above (walking on) — give coin
+      if(pl.type === 'question' && !pl.hit){
+        pl.hit = true;
+        G.coins += 5;
+        G.score += 50;
+        spawnCoinPop(pl.x + pl.w/2, pl.y - 20);
+        spawnParticle(pl.x+pl.w/2, pl.y, '#ffd700', 6);
+      }
+    }
+    // Head bump — question blocks (hit from below)
+    if(pl.type === 'question' && !pl.hit){
+      if(P.vy < 0 &&
+         P.x + P.w > pl.x + 4 && P.x < pl.x + pl.w - 4 &&
+         P.y < pl.y + pl.h && P.y > pl.y - 8){
+        P.vy = 3; // bounce down
+        pl.hit = true;
+        G.coins += 10;
+        G.score += 100;
+        spawnCoinPop(pl.x + pl.w/2, pl.y - 30);
+        spawnParticle(pl.x + pl.w/2, pl.y, '#ffd700', 8);
+        showToast('+10 COINS!');
+        G.skillEnergy = Math.min(100, G.skillEnergy + 15);
+      }
+    }
+  }
+
+  // Keep on ground level
+  if(P.y > GROUND_Y - P.h){ P.y = GROUND_Y-P.h; P.vy=0; P.onGround=true; }
+  // Side walls
+  if(P.x < 0) P.x = 0;
+  if(P.x > levelWidth - P.w) P.x = levelWidth - P.w;
+
+  // Fell off world
+  if(P.y > CANVAS_H + 50){ playerDie(); return; }
+
+  // Invincibility
+  if(P.invincible){ P.invTimer -= dt; if(P.invTimer<=0) P.invincible=false; }
+  if(G.shieldActive){ G.shieldTimer -= dt; if(G.shieldTimer<=0){ G.shieldActive=false; showToast('SHIELD DOWN!'); } }
+  if(G.skillActive){ G.skillTimer -= dt; if(G.skillTimer<=0) G.skillActive=false; }
+
+  // Scroll camera
+  const camX = P.x - CANVAS_W * 0.35;
+  scrollX = Math.max(0, Math.min(camX, levelWidth - CANVAS_W));
+
+  // ── COINS ──
+  for(const c of coins_arr){
+    if(c.collected) continue;
+    if(Math.abs(P.x+P.w/2 - c.x) < 24 && Math.abs(P.y+P.h/2 - c.y) < 24){
+      c.collected = true;
+      G.coins++;
+      G.score += 50;
+      G.skillEnergy = Math.min(100, G.skillEnergy + 3);
+      spawnParticle(c.x, c.y, '#ffd700', 3);
+    }
+  }
+
+  // ── ENEMIES ──
+  for(let i=enemies.length-1;i>=0;i--){
+    const e = enemies[i];
+    if(e.dead){
+      e.deadTimer += dt;
+      if(e.deadTimer > 40) enemies.splice(i,1);
+      continue;
+    }
+
+    if(e.flies){
+      // Flying enemy sinusoidal movement
+      e.floatTimer += dt * 0.05;
+      e.y = (GROUND_Y - 110) + Math.sin(e.floatTimer) * 30;
+      e.x += e.vx * dt;
+      // Patrol range: stay within 400px of start or level bounds
+      if(e.x < 60 || e.x > levelWidth - 60) e.vx *= -1;
+    } else {
+      e.vy += GRAV * 0.6 * dt;
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+      // Ground
+      if(e.y >= GROUND_Y - e.h){ e.y = GROUND_Y-e.h; e.vy=0; e.onGround=true; }
+      // Platform ledge reversal
+      let onAny = false;
+      for(const pl of platforms){
+        if(e.x+e.w > pl.x && e.x < pl.x+pl.w && e.y+e.h >= pl.y && e.y+e.h <= pl.y+e.vy+8){
+          e.y = pl.y - e.h; e.vy = 0; e.onGround = true; onAny = true;
+        }
+      }
+      if(e.x < 20 || e.x > levelWidth-20) e.vx *= -1;
+      // Reverse at ledge edge (only for elevated platforms, not ground)
+      const frontX = e.vx>0 ? e.x+e.w+2 : e.x-2;
+      const onElevated = platforms.some(pl=>pl.type!=='ground'&&Math.abs(e.x+e.w/2-(pl.x+pl.w/2))<pl.w/2&&Math.abs(e.y+e.h-pl.y)<6);
+      if(onElevated){
+        let ledge=true;
+        for(const pl of platforms){
+          if(pl.type==='ground') continue;
+          if(frontX>=pl.x&&frontX<=pl.x+pl.w&&Math.abs(e.y+e.h-pl.y)<12) ledge=false;
+        }
+        if(ledge) e.vx*=-1;
+      }
+    }
+    if(e.hitFlash > 0) e.hitFlash -= dt;
+
+    // Enemy hits player
+    if(!P.invincible && !G.shieldActive && rectsOverlap(P,e)){
+      const topHit = P.vy > 0.5 && P.y + P.h < e.y + e.h * 0.55 && P.x + P.w * 0.2 < e.x + e.w && P.x + P.w * 0.8 > e.x;
+      if(topHit){
+        // STOMP!
+        stompEnemy(e, i);
+        P.vy = -6;
+        G.score += e.pts;
+        spawnParticle(e.x+e.w/2, e.y, '#ffdd00', 8);
+        G.skillEnergy = Math.min(100, G.skillEnergy + 12);
+        showToast('+'+e.pts+'!');
+      } else {
+        playerDie();
+        return;
+      }
+    }
+  }
+
+  // ── PROJECTILES ──
+  for(let i=projectiles.length-1;i>=0;i--){
+    const pr = projectiles[i];
+    pr.x += pr.vx * dt;
+    pr.y += pr.vy * dt;
+    pr.life -= dt;
+    if(pr.life <= 0 || pr.x<0 || pr.x>levelWidth){ projectiles.splice(i,1); continue; }
+    for(const e of enemies){
+      if(e.dead) continue;
+      if(rectsOverlap(pr,e)){
+        damageEnemy(e, pr.dmg);
+        spawnParticle(pr.x, pr.y, pr.color||'#ff6600', 5);
+        projectiles.splice(i,1);
+        break;
+      }
+    }
+  }
+
+  // ── PARTICLES ──
+  for(let i=particles.length-1;i>=0;i--){
+    const pt=particles[i];
+    pt.x+=pt.vx*dt; pt.y+=pt.vy*dt; pt.vy+=0.15*dt;
+    pt.life-=dt; pt.alpha=Math.max(0,pt.life/pt.maxLife);
+    if(pt.life<=0) particles.splice(i,1);
+  }
+
+  // ── REACH GOAL ──
+  if(P.x + P.w > goalX && !levelCleared){
+    levelCleared = true;
+    clearTimer = 0;
+    document.getElementById('levelClear').classList.add('show');
+    setTimeout(()=>startQuiz(), 2200);
+  }
+
+  updateHUDDisplay();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ENEMY COMBAT
+// ═══════════════════════════════════════════════════════════════
+function stompEnemy(e, idx){
+  const stats = getHeroStats();
+  const dmg = G.hero?.cls==='warrior' ? 999 : 1 + Math.floor(stats.str/4);
+  damageEnemy(e, dmg);
+}
+
+function damageEnemy(e, dmg){
+  e.hp -= dmg;
+  e.hitFlash = 8;
+  if(e.hp <= 0){
+    e.dead = true;
+    e.deadTimer = 0;
+  }
+}
+
+function useSkill(){
+  if(G.skillEnergy < 40){ showToast('BUILD MORE SKILL ENERGY!'); return; }
+  if(G.skillActive){ return; }
+  G.skillEnergy -= 40;
+  G.skillActive = true;
+  G.skillTimer = 120;
+
+  const stats = getHeroStats();
+  const cls = G.hero?.cls || 'mage';
+
+  if(cls === 'mage'){
+    // Fireball: shoot 3 projectiles in front
+    for(let i=0;i<3;i++){
+      projectiles.push({
+        x: P.x + P.w/2, y: P.y + P.h/2 - i*8,
+        vx: P.facing * (7+i*0.5), vy: 0,
+        w: 18, h: 14, life: 80, maxLife: 80,
+        dmg: 2 + Math.floor(stats.str/3),
+        color: '#ff6600', sprite:'🔥'
+      });
+    }
+    showToast('🔥 FIREBALL!');
+    spawnParticle(P.x+P.w/2, P.y, '#ff6600', 10);
+  } else if(cls === 'ranger'){
+    // Arrow rain: hit ALL enemies on screen
+    for(const e of enemies){
+      if(!e.dead && Math.abs(e.x - P.x) < CANVAS_W){
+        const dmg = 1 + Math.floor(stats.str/3);
+        damageEnemy(e, dmg);
+        spawnParticle(e.x+e.w/2, e.y, '#44ff88', 5);
+      }
+    }
+    showToast('🏹 ARROW RAIN!');
+  } else if(cls === 'warrior'){
+    // Charge: super stomp — kill all nearby
+    for(const e of enemies){
+      if(!e.dead && Math.abs(e.x - P.x) < 150){
+        damageEnemy(e, 999);
+        spawnParticle(e.x+e.w/2, e.y, '#ffdd00', 8);
+      }
+    }
+    P.vy = -10;
+    showToast('⚔️ CHARGE!');
+  } else if(cls === 'guardian'){
+    // Shield: invincible for 5 seconds
+    G.shieldActive = true;
+    G.shieldTimer = 180;
+    G.skillActive = false;
+    showToast('🛡️ SHIELD ACTIVE!');
+    spawnParticle(P.x+P.w/2, P.y+P.h/2, '#4499ff', 12);
+  } else if(cls === 'engineer'){
+    // Turret: shoot rapidly at nearest enemy for 3 seconds
+    const nearest = enemies.filter(e=>!e.dead).sort((a,b)=>Math.abs(a.x-P.x)-Math.abs(b.x-P.x))[0];
+    if(nearest){
+      const dx = nearest.x - P.x;
+      const dy = nearest.y - P.y;
+      const dist = Math.sqrt(dx*dx+dy*dy)||1;
+      for(let t=0;t<8;t++){
+        setTimeout(()=>{
+          if(nearest.dead) return;
+          projectiles.push({
+            x: P.x+P.w/2, y: P.y+P.h/2,
+            vx: (dx/dist)*9, vy: (dy/dist)*9,
+            w:12, h:12, life:60, maxLife:60,
+            dmg: 1 + Math.floor(stats.str/5),
+            color:'#ffd700', sprite:'⚡'
+          });
+        }, t*200);
+      }
+      showToast('⚙️ TURRET FIRE!');
+    }
+  }
+
+  updateHUDDisplay();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PLAYER DEATH
+// ═══════════════════════════════════════════════════════════════
+function playerDie(){
+  if(P.invincible || G.shieldActive) return;
+  P.dead = true;
+  P.vy = -9;
+  G.lives--;
+  spawnParticle(P.x+P.w/2, P.y+P.h/2, '#ff4444', 12);
+  updateHUDDisplay();
+  setTimeout(()=>{
+    if(G.lives <= 0){
+      showScreen('s-gameover');
+    } else {
+      buildLevel(G.level);
+      showToast('LIVES LEFT: '+G.lives);
+    }
+  }, 1800);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PARTICLES & HELPERS
+// ═══════════════════════════════════════════════════════════════
+function spawnParticle(x, y, color, count){
+  if(particles.length > 180) particles.splice(0, particles.length - 180);
+  for(let i=0;i<count;i++){
+    particles.push({
+      x, y,
+      vx: (Math.random()-0.5)*5,
+      vy: -Math.random()*5,
+      color, alpha:1,
+      life: 20+Math.random()*20,
+      maxLife: 40,
+      r: 3+Math.random()*4,
+    });
+  }
+}
+
+function spawnCoinPop(x,y){
+  const el = document.createElement('div');
+  el.className='coin-pop';
+  el.textContent='+🪙';
+  const rect = canvas.getBoundingClientRect();
+  el.style.left = (rect.left + (x - scrollX) * scaleX) + 'px';
+  el.style.top  = (rect.top  +  y * scaleY) + 'px';
+  document.body.appendChild(el);
+  setTimeout(()=>el.remove(), 900);
+}
+
+function collide(a, b){
+  return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+}
+function rectsOverlap(a,b){
+  return a.x+4 < b.x+b.w-4 && a.x+a.w-4 > b.x+4 && a.y+4 < b.y+b.h-4 && a.y+a.h-4 > b.y+4;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DRAW
+// ═══════════════════════════════════════════════════════════════
+function drawGame(){
+  if(!ctx) return;
+  ctx.save();
+  ctx.scale(scaleX, scaleY);
+
+  // SKY
+  const skyGrad = ctx.createLinearGradient(0,0,0,CANVAS_H);
+  skyGrad.addColorStop(0,'#5c94fc');
+  skyGrad.addColorStop(0.7,'#3a6fd8');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0,0,CANVAS_W,CANVAS_H);
+
+  // Clouds (parallax)
+  ctx.fillStyle='rgba(255,255,255,.7)';
+  ctx.font='28px serif';
+  const cloudPositions=[200,500,900,1300,1700,2100,2600,3000];
+  for(const cp of cloudPositions){
+    const mod = CANVAS_W+80; const cx = ((cp - scrollX*0.4) % mod + mod) % mod - 80;
+    ctx.fillText('☁️', cx, 60);
+  }
+
+  ctx.save();
+  ctx.translate(-scrollX, 0);
+
+  // ── PLATFORMS ──
+  for(const pl of platforms){
+    if(pl.x+pl.w < scrollX || pl.x > scrollX+CANVAS_W) continue;
+    if(pl.type === 'ground'){
+      ctx.fillStyle = '#5d9e20';
+      ctx.fillRect(pl.x, pl.y, pl.w, 12);
+      ctx.fillStyle = '#c84b11';
+      ctx.fillRect(pl.x, pl.y+12, pl.w, pl.h-12);
+      // Draw grass tufts
+      ctx.font='10px serif';
+      for(let gx=pl.x; gx<pl.x+pl.w; gx+=20){
+        ctx.fillStyle='#5d9e20';
+        ctx.fillRect(gx, pl.y-3, 3, 6);
+        ctx.fillRect(gx+7, pl.y-5, 3, 8);
+        ctx.fillRect(gx+14, pl.y-2, 3, 5);
+      }
+    } else if(pl.type === 'brick'){
+      // Brick pattern
+      ctx.fillStyle = '#c84b11';
+      ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+      ctx.strokeStyle = '#a03a0d';
+      ctx.lineWidth = 1.5;
+      // Horizontal lines
+      for(let gy=pl.y; gy<=pl.y+pl.h; gy+=8){
+        ctx.beginPath(); ctx.moveTo(pl.x,gy); ctx.lineTo(pl.x+pl.w,gy); ctx.stroke();
+      }
+      // Vertical lines (staggered)
+      for(let gy=pl.y,row=0; gy<pl.y+pl.h; gy+=8,row++){
+        const offset = row%2===0?0:20;
+        for(let gx=pl.x+offset; gx<pl.x+pl.w; gx+=40){
+          ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx,gy+8); ctx.stroke();
+        }
+      }
+    } else if(pl.type === 'question'){
+      if(pl.hit){
+        ctx.fillStyle='#888';
+      } else {
+        // Subtle glow animation without position shift (keeps hitbox accurate)
+        ctx.fillStyle = '#f0a800';
+        ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+        ctx.fillStyle = '#ffdd00';
+        ctx.fillRect(pl.x+2, pl.y+2, pl.w-4, pl.h-4);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 22px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('?', pl.x + pl.w/2, pl.y + 27);
+        ctx.textAlign = 'left';
+        continue;
+      }
+      ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+      ctx.fillStyle='#666';
+      ctx.font='bold 24px sans-serif';
+      ctx.textAlign='center';
+      ctx.fillText('!', pl.x+pl.w/2, pl.y+28);
+      ctx.textAlign='left';
+    }
+  }
+
+  // ── GOAL FLAG ──
+  const gx = goalX;
+  // Pole
+  ctx.fillStyle='#fff';
+  ctx.fillRect(gx+10, GROUND_Y-140, 6, 140);
+  // Flag
+  ctx.fillStyle='#ff4444';
+  ctx.beginPath(); ctx.moveTo(gx+16,GROUND_Y-140); ctx.lineTo(gx+50,GROUND_Y-120); ctx.lineTo(gx+16,GROUND_Y-100); ctx.fill();
+  // Castle
+  ctx.fillStyle='#888';
+  ctx.fillRect(gx+20, GROUND_Y-60, 60, 60);
+  ctx.fillStyle='#666';
+  for(let ci=0;ci<3;ci++) ctx.fillRect(gx+24+ci*18, GROUND_Y-70, 12, 12);
+
+  // ── COINS ──
+  ctx.font='18px serif';
+  for(const c of coins_arr){
+    if(c.collected) continue;
+    if(Math.abs(c.x-scrollX-P.x)<CANVAS_W){
+      const bob = Math.sin(Date.now()/400+c.x)*3;
+      ctx.fillText('🪙', c.x-9, c.y+bob);
+    }
+  }
+
+  // ── ENEMIES ──
+  for(const e of enemies){
+    if(e.dead){
+      if(e.deadTimer < 20){
+        ctx.globalAlpha = 1 - e.deadTimer/20;
+        ctx.font=(e.h+4)+'px serif';
+        ctx.fillText(e.sprite, e.x, e.y+e.h - e.deadTimer*2);
+        ctx.globalAlpha=1;
+      }
+      continue;
+    }
+
+    // HP bar for bosses
+    if(e.boss || e.maxHp > 2){
+      const bw=e.w+8; const bx=e.x-4; const by=e.y-10;
+      ctx.fillStyle='#333'; ctx.fillRect(bx,by,bw,5);
+      ctx.fillStyle=e.hp/e.maxHp>.5?'#5d9e20':'#e52521';
+      ctx.fillRect(bx,by,bw*(e.hp/e.maxHp),5);
+    }
+
+    if(e.hitFlash > 0){
+      ctx.globalAlpha=0.5;
+    }
+    ctx.font=e.h+'px serif';
+    // Flip flying enemies based on direction
+    if(e.vx < 0){
+      ctx.save(); ctx.scale(-1,1); ctx.fillText(e.sprite, -(e.x+e.w), e.y+e.h); ctx.restore();
+    } else {
+      ctx.fillText(e.sprite, e.x, e.y+e.h);
+    }
+    ctx.globalAlpha=1;
+  }
+
+  // ── PROJECTILES ──
+  for(const pr of projectiles){
+    ctx.globalAlpha = pr.life/pr.maxLife;
+    ctx.font='18px serif';
+    ctx.fillText(pr.sprite||'●', pr.x-8, pr.y+8);
+    ctx.globalAlpha=1;
+  }
+
+  // ── PLAYER ──
+  if(!P.dead || Math.floor(P.invTimer/3)%2===0){
+    // Shield glow
+    if(G.shieldActive){
+      ctx.save();
+      ctx.globalAlpha=0.4;
+      ctx.fillStyle='#4499ff';
+      ctx.beginPath(); ctx.arc(P.x+P.w/2, P.y+P.h/2, P.w, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+    // Invincible flash
+    if(!P.invincible || Math.floor(Date.now()/80)%2===0){
+      const sprite = G.hero?.sprite || '🧙‍♂️';
+      const bob = P.onGround && Math.abs(P.vx)>0.5 ? Math.sin(P.frame*1.5)*3 : 0;
+      ctx.save();
+      if(P.facing < 0){ ctx.scale(-1,1); ctx.font=P.h+'px serif'; ctx.fillText(sprite, -(P.x+P.w), P.y+P.h+bob); }
+      else { ctx.font=P.h+'px serif'; ctx.fillText(sprite, P.x, P.y+P.h+bob); }
+      ctx.restore();
+    }
+  }
+
+  // ── PARTICLES ──
+  for(const pt of particles){
+    ctx.globalAlpha=pt.alpha;
+    ctx.fillStyle=pt.color;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+
+  ctx.restore(); // pop scroll translate
+
+  // Vignette edges
+  const vig = ctx.createRadialGradient(CANVAS_W/2,CANVAS_H/2,CANVAS_H*0.3,CANVAS_W/2,CANVAS_H/2,CANVAS_H);
+  vig.addColorStop(0,'transparent'); vig.addColorStop(1,'rgba(0,0,0,.4)');
+  ctx.fillStyle=vig; ctx.fillRect(0,0,CANVAS_W,CANVAS_H);
+
+  ctx.restore(); // pop scale
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HUD
+// ═══════════════════════════════════════════════════════════════
+function updateHUDDisplay(){
+  document.getElementById('hudLives').textContent = G.lives;
+  document.getElementById('hudCoins').textContent = G.coins;
+  document.getElementById('hudScore').textContent = G.score;
+  document.getElementById('hudLevel').textContent = G.world+'-'+((G.level-1)%10+1);
+  document.getElementById('skillFill').style.width = G.skillEnergy+'%';
+  document.getElementById('mc-skill').classList.toggle('cooldown', G.skillEnergy < 40);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// QUIZ (end of level)
+// ═══════════════════════════════════════════════════════════════
+function getTier(lvl){ return lvl<=10?1:lvl<=20?2:lvl<=30?3:lvl<=40?4:5; }
+function shuffle(arr){ const a=[...arr]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+
+function startQuiz(){
+  const tier = getTier(G.level);
+  let pool = QUESTIONS.filter(q=>q.tier===tier);
+  if(pool.length<10) pool=[...pool,...QUESTIONS.filter(q=>Math.abs(q.tier-tier)===1)];
+  G.quizQ = shuffle(pool).slice(0,10);
+  G.quizIdx = 0;
+  G.quizCorrect = 0;
+  G.phase = 'quiz';
+  showScreen('s-quiz');
+  document.getElementById('quizSub').textContent = 'ANSWER ALL 10 — EARN GEAR! ('+G.quizCorrect+'/10 CORRECT)';
+  showQuizQ();
+}
+
+function buildQPips(){
+  const el=document.getElementById('qProg');
+  el.innerHTML='';
+  for(let i=0;i<10;i++){
+    const d=document.createElement('div');
+    d.className='qpip'+(i<G.quizIdx?' done':i===G.quizIdx?' curr':'');
+    el.appendChild(d);
+  }
+}
+
+function showQuizQ(){
+  if(G.quizIdx >= G.quizQ.length){ quizDone(); return; }
+  const q = G.quizQ[G.quizIdx];
+  buildQPips();
+  document.getElementById('qNum').textContent = 'Q '+(G.quizIdx+1)+' / 10';
+  document.getElementById('qTopic').textContent = q.topic;
+  document.getElementById('qText').textContent = q.q;
+  const opts=document.getElementById('qOpts');
+  opts.innerHTML='';
+  q.opts.forEach((o,i)=>{
+    const btn=document.createElement('button');
+    btn.className='q-opt';
+    btn.textContent=o;
+    btn.onclick=()=>answerQuiz(i,q);
+    opts.appendChild(btn);
+  });
+  document.getElementById('qExpl').className='q-expl';
+  document.getElementById('qExpl').style.display='none';
+  document.getElementById('nextBtn').style.display='none';
+}
+
+function answerQuiz(chosen, q){
+  document.querySelectorAll('.q-opt').forEach(b=>b.disabled=true);
+  document.querySelectorAll('.q-opt')[q.ans].classList.add('correct');
+  if(chosen!==q.ans) document.querySelectorAll('.q-opt')[chosen].classList.add('wrong');
+  const ok = chosen===q.ans;
+  if(ok){ G.quizCorrect++; G.coins += 5+G.level; G.score+=200; }
+  const expl=document.getElementById('qExpl');
+  expl.textContent=(ok?'✓ CORRECT! ':'✗ WRONG! ')+q.exp;
+  expl.className='q-expl '+(ok?'ok':'bad');
+  expl.style.display='block';
+  document.getElementById('quizSub').textContent='SCORE: '+G.quizCorrect+'/'+(G.quizIdx+1)+' CORRECT';
+  document.getElementById('nextBtn').style.display='block';
+}
+
+let quizTransitioning = false;
+function nextQ(){
+  if(quizTransitioning) return;
+  quizTransitioning = true;
+  setTimeout(()=>quizTransitioning=false, 300);
+  G.quizIdx++;
+  if(G.quizIdx >= G.quizQ.length){ quizDone(); return; }
+  showQuizQ();
+}
+
+function quizDone(){
+  G.phase='loot';
+  const loot=rollLoot(G.quizCorrect);
+  G.pendingLoot=loot;
+  loot.forEach(item=>{ if(!G.inventory.find(i=>i.id===item.id)) G.inventory.push(item); });
+  showLootScreen(loot);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// LOOT
+// ═══════════════════════════════════════════════════════════════
+function getRarityForLevel(lvl, bonus){
+  const table = lvl<=10  ? ['common','common','uncommon','uncommon','rare'] :
+                lvl<=20  ? ['common','uncommon','uncommon','rare','rare'] :
+                lvl<=30  ? ['uncommon','rare','rare','epic'] :
+                lvl<=40  ? ['rare','rare','epic','epic'] :
+                           ['epic','epic','legendary','legendary'];
+  // Better performance = higher rarity chance
+  const idx = Math.min(table.length-1, Math.floor(bonus/2));
+  return table[idx];
+}
+
+function rollLoot(correctCount){
+  const result=[];
+  // Base: 1 item, bonus items for correctness
+  const count = 1 + (correctCount>=7?1:0) + (correctCount>=10?1:0) + (Math.random()<getHeroStats().lck/40?1:0);
+  for(let i=0;i<count;i++){
+    const rarity = getRarityForLevel(G.level, correctCount);
+    const pool = ITEMS.filter(it=>it.rarity===rarity && !G.inventory.find(x=>x.id===it.id));
+    if(pool.length) result.push(pool[Math.floor(Math.random()*pool.length)]);
+  }
+  return result;
+}
+
+function showLootScreen(loot){
+  document.getElementById('lootSub').textContent = G.quizCorrect+'/10 CORRECT · '+loot.length+' ITEMS EARNED!';
+  const grid=document.getElementById('lootGrid');
+  grid.innerHTML='';
+  if(!loot.length){
+    grid.innerHTML='<div style="font-family:\'Press Start 2P\',monospace;font-size:10px;color:#888;padding:20px">No new items this time…</div>';
+  }
+  loot.forEach((item,i)=>{
+    const isEq=Object.values(G.equipped).includes(item.id);
+    const card=document.createElement('div');
+    card.className='loot-card'+(isEq?' equipped':'');
+    card.style.animationDelay=(i*.12)+'s';
+    card.innerHTML=`<span class="lc-icon">${item.icon}</span>
+      <div class="lc-name">${item.name}</div>
+      <div class="lc-stat rarity-${item.rarity}">${item.stat.toUpperCase()} +${item.val}</div>
+      <div class="lc-rarity rarity-${item.rarity}">${item.rarity.toUpperCase()}</div>
+      <div class="lc-badge">${isEq?'✓ EQUIPPED':'tap to equip'}</div>`;
+    card.onclick=()=>quickEquipItem(item,card);
+    grid.appendChild(card);
+  });
+  renderEquippedBar('equippedBar');
+  showScreen('s-loot');
+}
+
+function quickEquipItem(item, card){
+  const slot=item.slot;
+  const was=G.equipped[slot]===item.id;
+  G.equipped[slot]=was?null:item.id;
+  card.querySelector('.lc-badge').textContent=(!was)?'✓ EQUIPPED':'tap to equip';
+  card.classList.toggle('equipped',!was);
+  showToast(was?item.name+' UNEQUIPPED':item.icon+' '+item.name+' EQUIPPED!');
+  renderEquippedBar('equippedBar');
+}
+
+function renderEquippedBar(elId){
+  const bar=document.getElementById(elId);
+  if(!bar) return;
+  const slots={head:'HEAD',weapon:'WEAPON',armor:'ARMOR',acc:'ACC',boots:'BOOTS'};
+  bar.innerHTML='';
+  Object.entries(slots).forEach(([slot,label])=>{
+    const id=G.equipped[slot];
+    const item=id?ITEMS.find(i=>i.id===id):null;
+    const div=document.createElement('div');
+    div.className='eb-slot';
+    div.innerHTML=`<span class="eb-label">${label}</span>
+      <span class="eb-icon">${item?item.icon:'—'}</span>
+      <div class="eb-name" style="color:${item?'#fff':'#444'}">${item?item.name:'Empty'}</div>`;
+    bar.appendChild(div);
+  });
+}
+
+function nextLevel(){
+  if(G.level >= 50){
+    // GAME COMPLETE!
+    showScreen(null);
+    const announce = document.getElementById('levelClear');
+    announce.textContent = '🎉 YOU WIN! ALL 50 LEVELS MASTERED! 🎉';
+    announce.style.fontSize = 'clamp(12px,2.5vw,20px)';
+    announce.classList.add('show');
+    setTimeout(()=>showScreen('s-title'), 5000);
+    return;
+  }
+  G.level++;
+  G.world = Math.ceil(G.level/10);
+  showScreen(null);
+  startLevel();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// GEAR OVERLAY
+// ═══════════════════════════════════════════════════════════════
+function openGear(){
+  const grid=document.getElementById('gearGrid');
+  grid.innerHTML='';
+  if(!G.inventory.length){
+    grid.innerHTML='<div style="font-family:\'Press Start 2P\',monospace;font-size:9px;color:#555;padding:20px">Complete levels to earn gear!</div>';
+  }
+  G.inventory.forEach(item=>{
+    const isEq=Object.values(G.equipped).includes(item.id);
+    const card=document.createElement('div');
+    card.className='loot-card'+(isEq?' equipped':'');
+    card.innerHTML=`<span class="lc-icon">${item.icon}</span>
+      <div class="lc-name">${item.name}</div>
+      <div class="lc-stat rarity-${item.rarity}">${item.stat.toUpperCase()} +${item.val}</div>
+      <div class="lc-rarity rarity-${item.rarity}">${item.rarity.toUpperCase()}</div>
+      <div class="lc-badge">${isEq?'✓ EQUIPPED':'tap to equip'}</div>`;
+    card.onclick=()=>{
+      toggleEquipItem(item);
+      card.querySelector('.lc-badge').textContent=Object.values(G.equipped).includes(item.id)?'✓ EQUIPPED':'tap to equip';
+      card.classList.toggle('equipped',Object.values(G.equipped).includes(item.id));
+      renderEquippedBar('gearEquippedBar');
+    };
+    grid.appendChild(card);
+  });
+  renderEquippedBar('gearEquippedBar');
+  showScreen('s-gear');
+}
+
+function toggleEquipItem(item){
+  const slot=item.slot;
+  if(G.equipped[slot]===item.id){ G.equipped[slot]=null; showToast(item.name+' UNEQUIPPED'); }
+  else { G.equipped[slot]=item.id; showToast(item.icon+' '+item.name+' EQUIPPED!'); }
+}
+
+function closeGear(){
+  if(G.phase==='game') showScreen(null);
+  else if(G.phase==='loot') { showLootScreen(G.pendingLoot||[]); }
+  else if(G.phase==='quiz') showScreen('s-quiz');
+  else showScreen('s-title');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// INPUT
+// ═══════════════════════════════════════════════════════════════
+document.addEventListener('keydown', e=>{
+  keys[e.key]=true;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+  if(e.key==='e'||e.key==='E') useSkill();
+});
+document.addEventListener('keyup', e=>{ keys[e.key]=false; });
+
+function mobileKey(dir, down){
+  keys[dir]=down;
+  if(dir==='jump') keys['ArrowUp']=down;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════════════════════════
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(t._t);
+  t._t=setTimeout(()=>t.classList.remove('show'),2000);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════════════
+setupCanvas();
+requestAnimationFrame(ts=>{ lastTime=ts; gameLoop(ts); });
+</script>
+</body>
+</html>
